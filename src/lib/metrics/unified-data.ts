@@ -4,6 +4,7 @@ import { createClient } from "@/lib/db/server";
 import { getEnv } from "@/lib/env";
 import type { AccountPlatform } from "@/lib/oauth/types";
 import type { Range } from "@/lib/range";
+import { crossNetworkRows, networkVideoStats, type CrossNetworkRow, type NetworkVideoStats, type ShortPost } from "./cross-network";
 import { fail, getAccount, loadMetricRows, loadPosts, loadRecentSnapshots, type Db } from "./data";
 import { periodEndingOn, type Period } from "./period";
 import { latestValuesByPost, postTitle } from "./posts";
@@ -36,7 +37,17 @@ export const MIN_VIEWS_FOR_ENGAGEMENT = 50;
 
 export type NetworkOverview =
   | { platform: AccountPlatform; label: string; connected: false }
-  | { platform: AccountPlatform; label: string; connected: true; name: string | null; period: Period; summary: NetworkSummary; followers: SeriesPoint[] };
+  | {
+      platform: AccountPlatform;
+      label: string;
+      connected: true;
+      name: string | null;
+      period: Period;
+      summary: NetworkSummary;
+      followers: SeriesPoint[];
+      /** Typical (median) and best views per short-form video, all time. */
+      videos: NetworkVideoStats;
+    };
 
 export type OverviewPost = {
   id: string;
@@ -54,6 +65,8 @@ export type Overview = {
   networks: NetworkOverview[];
   topByViews: OverviewPost[];
   topByEngagement: OverviewPost[];
+  /** The same video side by side in every network, by total views. */
+  cross: CrossNetworkRow[];
   heatmap: { all: HeatmapCell[] | null; byNetwork: Record<string, HeatmapCell[] | null>; posts: number };
 };
 
@@ -70,6 +83,7 @@ export async function getOverview(range: Range, client?: Db): Promise<Overview> 
   const networks: NetworkOverview[] = [];
   const posts: OverviewPost[] = [];
   const heatmapPosts: HeatmapPost[] = [];
+  const shortPosts: ShortPost[] = [];
   const window = trendWindow(today, range);
 
   for (const network of NETWORKS) {
@@ -85,7 +99,7 @@ export async function getOverview(range: Range, client?: Db): Promise<Overview> 
     // Daily insights arrive late: each network's period ends on its own last day with views.
     const lastViews = new MetricIndex(unified).dates("views").at(-1);
     const period = periodEndingOn(lastViews ?? today, range);
-    networks.push({
+    const overview: Extract<NetworkOverview, { connected: true }> = {
       platform: network.platform,
       label: network.label,
       connected: true,
@@ -93,7 +107,9 @@ export async function getOverview(range: Range, client?: Db): Promise<Overview> 
       period,
       summary: summarizeNetwork(unified, period),
       followers: followerTrend(unified, window.from, window.to),
-    });
+      videos: { videos: 0, typical: null, best: null },
+    };
+    networks.push(overview);
 
     const postMetrics = [...(map.get(network.platform)?.get("post")?.keys() ?? [])];
     const values = latestValuesByPost(await loadRecentSnapshots(db, account.id, postMetrics));
@@ -120,7 +136,16 @@ export async function getOverview(range: Range, client?: Db): Promise<Overview> 
         href: network.detail(post.id),
       });
       if (post.publishedAt && engagement !== null) heatmapPosts.push({ network: network.platform, publishedAt: post.publishedAt, engagement });
+      shortPosts.push({
+        platform: network.platform,
+        title: post.caption ?? "",
+        type: post.type,
+        publishedAt: post.publishedAt,
+        durationSeconds: post.durationSeconds,
+        views,
+      });
     }
+    overview.videos = networkVideoStats(shortPosts, network.platform);
   }
 
   const byViews = posts.filter((post) => post.views !== null).sort((a, b) => b.views! - a.views!);
@@ -132,6 +157,7 @@ export async function getOverview(range: Range, client?: Db): Promise<Overview> 
     networks,
     topByViews: byViews.slice(0, 10),
     topByEngagement: byEngagement.slice(0, 10),
+    cross: crossNetworkRows(shortPosts),
     heatmap: {
       all: postingHeatmap(heatmapPosts, timeZone),
       byNetwork: Object.fromEntries(

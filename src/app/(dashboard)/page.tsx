@@ -3,12 +3,14 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { DashboardSkeleton } from "@/components/metrics/dashboard-skeleton";
 import { Section } from "@/components/metrics/section";
+import { CrossNetworkTable } from "@/components/overview/cross-network-table";
 import { FollowersComparisonChart } from "@/components/overview/followers-comparison-chart";
 import { NetworkSummary } from "@/components/overview/network-summary";
 import { PostingHeatmap } from "@/components/overview/posting-heatmap";
 import { TopPosts } from "@/components/overview/top-posts";
 import { MIN_HEATMAP_POSTS } from "@/lib/metrics/unified";
 import { getOverview, MIN_VIEWS_FOR_ENGAGEMENT } from "@/lib/metrics/unified-data";
+import { getEnv } from "@/lib/env";
 import { parseRange, RANGE_PARAM } from "@/lib/range";
 
 export const metadata: Metadata = { title: "Resumen · Metrix" };
@@ -23,8 +25,20 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
       <NetworkSummary networks={overview.networks} />
       <p className="-mt-3 text-xs text-muted-foreground">
         Vistas y engagement del periodo contra el periodo anterior; cada red termina su periodo en su último día con datos. Engagement =
-        interacciones / vistas.
+        interacciones / vistas. «Vistas típicas» es la mediana de todos tus videos cortos (la mitad queda arriba y la otra mitad abajo), sin las
+        pruebas de Metrix ni los videos largos.
       </p>
+
+      <Section
+        title="El mismo video en cada red"
+        description="Vistas por red, acumuladas desde que se publicó, junto con el total. El color compara cada cifra con lo típico de esa red."
+      >
+        <CrossNetworkTable
+          rows={overview.cross}
+          stats={Object.fromEntries(connected.map((network) => [network.platform, network.videos]))}
+          timeZone={getEnv().REPORT_TIMEZONE}
+        />
+      </Section>
 
       {connected.length > 0 ? (
         <Section title="Seguidores de todas las redes">

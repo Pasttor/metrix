@@ -30,6 +30,23 @@ function Metric({ label, value, delta }: { label: string; value: string; delta: 
   );
 }
 
+/** What one short-form video is called in each network. */
+const VIDEO_NOUN: Record<string, { typical: string; best: string }> = {
+  youtube: { typical: "Vistas típicas por short", best: "Short más visto" },
+  instagram: { typical: "Vistas típicas por reel", best: "Reel más visto" },
+  facebook: { typical: "Vistas típicas por reel", best: "Reel más visto" },
+  tiktok: { typical: "Vistas típicas por video", best: "Video más visto" },
+};
+
+function VideoStat({ label, value }: { label: string; value: number | null }) {
+  return (
+    <div className="flex items-baseline justify-between gap-2">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="text-sm font-semibold tabular-nums">{formatNumber(value)}</span>
+    </div>
+  );
+}
+
 /** One row of KPIs per network; a network without an account offers to connect it. */
 export function NetworkSummary({ networks }: { networks: NetworkOverview[] }) {
   return (
@@ -56,7 +73,14 @@ export function NetworkSummary({ networks }: { networks: NetworkOverview[] }) {
               />
               <Metric label="Engagement" value={formatPercent(network.summary.engagement)} delta={<Delta value={network.summary.engagementChange} kind="points" />} />
             </div>
-          ) : (
+          ) : null}
+          {network.connected && network.videos.videos > 0 ? (
+            <div className="grid gap-x-6 gap-y-1 border-t pt-3 sm:grid-cols-2">
+              <VideoStat label={VIDEO_NOUN[network.platform]?.typical ?? "Vistas típicas por video"} value={network.videos.typical} />
+              <VideoStat label={VIDEO_NOUN[network.platform]?.best ?? "Video más visto"} value={network.videos.best} />
+            </div>
+          ) : null}
+          {network.connected ? null : (
             <div className="flex items-center justify-between gap-3">
               <p className="text-sm text-muted-foreground">Todavía no está conectada.</p>
               <Link href="/settings/connections" className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted">
