@@ -135,3 +135,33 @@ export function retentionLists(posts: RetentionPost[]): { youtube: RetentionItem
       .sort((a, b) => a.value - b.value),
   };
 }
+
+export type GeneralNetwork = { label: string; connected: boolean; followers?: number | null; followersChange?: number | null; views?: number | null };
+
+export type GeneralTotals = {
+  /** Connected networks. */
+  networks: number;
+  followers: number | null;
+  /** Sum of each network's follower change in the period (only networks that report one). */
+  followersChange: number | null;
+  views: number | null;
+  /** The networks whose views are counted (TikTok gives no account views). */
+  viewNetworks: string[];
+};
+
+/** Totals for the Resumen's general card. */
+export function generalTotals(networks: GeneralNetwork[]): GeneralTotals {
+  const connected = networks.filter((network) => network.connected);
+  const sum = (values: (number | null | undefined)[]) => {
+    const present = values.filter((value): value is number => typeof value === "number");
+    return present.length > 0 ? present.reduce((total, value) => total + value, 0) : null;
+  };
+  const withViews = connected.filter((network) => typeof network.views === "number");
+  return {
+    networks: connected.length,
+    followers: sum(connected.map((network) => network.followers)),
+    followersChange: sum(connected.map((network) => network.followersChange)),
+    views: sum(withViews.map((network) => network.views)),
+    viewNetworks: withViews.map((network) => network.label),
+  };
+}

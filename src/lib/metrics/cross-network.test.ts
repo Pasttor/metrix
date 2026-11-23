@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crossNetworkRows, median, networkVideoStats, retentionLists, titleKey, viewTone, type ShortPost } from "./cross-network";
+import { crossNetworkRows, generalTotals, median, networkVideoStats, retentionLists, titleKey, viewTone, type ShortPost } from "./cross-network";
 
 const post = (overrides: Partial<ShortPost>): ShortPost => ({
   platform: "youtube",
@@ -84,5 +84,20 @@ describe("retentionLists", () => {
     ]);
     expect(lists.youtube.map((item) => item.id)).toEqual(["a", "b"]);
     expect(lists.instagram.map((item) => item.id)).toEqual(["e", "f"]);
+  });
+});
+
+describe("generalTotals", () => {
+  it("adds followers of every network and views of the ones that report them", () => {
+    expect(
+      generalTotals([
+        { label: "YouTube", connected: true, followers: 3, followersChange: 1, views: 40000 },
+        { label: "Instagram", connected: true, followers: 30, followersChange: null, views: 30000 },
+        { label: "Facebook", connected: true, followers: 5, followersChange: 2, views: 22490 },
+        { label: "TikTok", connected: true, followers: 0, followersChange: null, views: null },
+        { label: "Otra", connected: false },
+      ]),
+    ).toEqual({ networks: 4, followers: 38, followersChange: 3, views: 92490, viewNetworks: ["YouTube", "Instagram", "Facebook"] });
+    expect(generalTotals([])).toEqual({ networks: 0, followers: null, followersChange: null, views: null, viewNetworks: [] });
   });
 });

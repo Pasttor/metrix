@@ -5,10 +5,12 @@ import { DashboardSkeleton } from "@/components/metrics/dashboard-skeleton";
 import { Section } from "@/components/metrics/section";
 import { CrossNetworkTable } from "@/components/overview/cross-network-table";
 import { FollowersComparisonChart } from "@/components/overview/followers-comparison-chart";
+import { GeneralCard } from "@/components/overview/general-card";
 import { NetworkSummary } from "@/components/overview/network-summary";
 import { PostingHeatmap } from "@/components/overview/posting-heatmap";
 import { RetentionBars } from "@/components/overview/retention-bars";
 import { TopPosts } from "@/components/overview/top-posts";
+import { generalTotals } from "@/lib/metrics/cross-network";
 import { MIN_HEATMAP_POSTS } from "@/lib/metrics/unified";
 import { getOverview, MIN_VIEWS_FOR_ENGAGEMENT } from "@/lib/metrics/unified-data";
 import { getEnv } from "@/lib/env";
@@ -23,6 +25,17 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
 
   return (
     <div className="flex flex-col gap-6">
+      <GeneralCard
+        totals={generalTotals(
+          overview.networks.map((network) =>
+            network.connected
+              ? { label: network.label, connected: true, followers: network.summary.followers, followersChange: network.summary.followersChange, views: network.summary.views }
+              : { label: network.label, connected: false },
+          ),
+        )}
+        top={overview.cross[0] ?? null}
+        days={range}
+      />
       <NetworkSummary networks={overview.networks} />
       <p className="-mt-3 text-xs text-muted-foreground">
         Vistas y engagement del periodo contra el periodo anterior; cada red termina su periodo en su último día con datos. Engagement =
