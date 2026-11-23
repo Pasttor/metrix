@@ -44,9 +44,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong className="text-foreground">TikTok</strong> (permisos <code>user.info.basic</code>, <code>user.info.profile</code>,{" "}
-          <code>user.info.stats</code> y <code>video.list</code>): perfil y estadísticas de los videos propios. Con <code>video.publish</code>{" "}
-          publica los videos que el usuario programa, con la privacidad, las interacciones y la divulgación de contenido comercial que él elige
-          en cada publicación.
+          <code>user.info.stats</code> y <code>video.list</code>): perfil y estadísticas de los videos propios. Con <code>video.upload</code>{" "}
+          envía a la bandeja de TikTok del usuario los videos que él programa, para que los termine y publique desde la app de TikTok. Con{" "}
+          <code>video.publish</code> los publica directamente, con la privacidad, las interacciones y la divulgación de contenido comercial que él
+          elige en cada publicación.
         </li>
       </ul>
 

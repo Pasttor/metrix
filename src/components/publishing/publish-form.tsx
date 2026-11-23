@@ -19,7 +19,7 @@ export type PickerConfig = { clientId: string; apiKey: string; appId: string; lo
 const LABELS: Record<PublishPlatform, string> = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", tiktok: "TikTok" };
 const LIMITS: Partial<Record<PublishPlatform, string>> = {
   youtube: "Eliges la visibilidad abajo.",
-  tiktok: "Eliges la privacidad y las interacciones abajo.",
+  tiktok: "Eliges abajo si va a tus borradores o se publica directo.",
   instagram: "Se publica como Reel.",
   facebook: "Se publica como Reel de la página.",
 };

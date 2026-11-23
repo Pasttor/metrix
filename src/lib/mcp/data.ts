@@ -274,7 +274,7 @@ export async function alerts(limit: number, unreadOnly: boolean) {
 export async function scheduledPosts(limit: number) {
   const { data, error } = await db()
     .from("scheduled_posts")
-    .select("id, caption, drive_file_name, scheduled_at, status, scheduled_post_targets(id, platform, status, attempts, error, permalink, published_at)")
+    .select("id, caption, drive_file_name, scheduled_at, status, scheduled_post_targets(id, platform, status, attempts, error, permalink, published_at, state)")
     .order("scheduled_at", { ascending: false })
     .limit(limit);
   if (error) fail("scheduled_posts.mcp", error);
@@ -292,6 +292,7 @@ export async function scheduledPosts(limit: number) {
       error: target.error,
       permalink: target.permalink,
       publishedAt: target.published_at,
+      note: target.state && typeof target.state === "object" && !Array.isArray(target.state) && typeof target.state.note === "string" ? target.state.note : null,
     })),
   }));
 }

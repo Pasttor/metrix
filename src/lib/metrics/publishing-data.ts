@@ -18,6 +18,10 @@ export type ScheduledTarget = {
   permalink: string | null;
   publishedAt: string | null;
   note: string | null;
+  /** The caption this network got (its own or the post's). */
+  caption: string;
+  /** TikTok upload to the creator's inbox: they finish and post it from the app. */
+  inbox: boolean;
 };
 
 export type ScheduledPost = {
@@ -55,7 +59,7 @@ export async function listScheduledPosts(): Promise<ScheduledPost[]> {
   const db = await createClient();
   const { data, error } = await db
     .from("scheduled_posts")
-    .select("id, caption, drive_file_name, scheduled_at, status, scheduled_post_targets(id, platform, status, attempts, error, permalink, published_at, state)")
+    .select("id, caption, drive_file_name, scheduled_at, status, scheduled_post_targets(id, platform, status, attempts, error, permalink, published_at, state, caption, options)")
     .order("scheduled_at", { ascending: false })
     .limit(SCHEDULED_SHOWN);
   if (error) fail("scheduled_posts.list", error);
@@ -68,6 +72,7 @@ export async function listScheduledPosts(): Promise<ScheduledPost[]> {
     targets: row.scheduled_post_targets
       .map((target) => {
         const state = target.state && typeof target.state === "object" && !Array.isArray(target.state) ? (target.state as Record<string, unknown>) : {};
+        const options = target.options && typeof target.options === "object" && !Array.isArray(target.options) ? (target.options as Record<string, unknown>) : {};
         return {
           id: target.id,
           platform: target.platform as PublishPlatform,
@@ -77,6 +82,8 @@ export async function listScheduledPosts(): Promise<ScheduledPost[]> {
           permalink: target.permalink,
           publishedAt: target.published_at,
           note: typeof state.note === "string" ? state.note : null,
+          caption: target.caption ?? row.caption,
+          inbox: target.platform === "tiktok" && options.mode === "inbox",
         };
       })
       .sort((a, b) => PUBLISH_PLATFORMS.indexOf(a.platform) - PUBLISH_PLATFORMS.indexOf(b.platform)),

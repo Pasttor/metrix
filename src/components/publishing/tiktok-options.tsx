@@ -5,22 +5,28 @@ import { tiktokCreatorAction, type CreatorInfoResult } from "@/app/(dashboard)/p
 import { Label } from "@/components/ui/label";
 import {
   TIKTOK_BRANDED_URL,
+  TIKTOK_INBOX_DAILY_LIMIT,
   TIKTOK_MUSIC_URL,
   TIKTOK_PRIVACY_LABELS,
   TIKTOK_PRIVACY_LEVELS,
   tiktokCommercialLabel,
   type TikTokCreator,
+  type TikTokMode,
   type TikTokPrivacyLevel,
 } from "@/lib/publishing/options";
 
 /**
- * TikTok's required posting UX (Content Sharing Guidelines): the creator's
- * name and avatar from creator_info, a privacy level with no default, the
- * interaction settings unchecked by default (greyed out when the account
- * turned them off), the commercial content disclosure and the consent line.
+ * How the video goes to TikTok. "inbox" (the default) sends it to the
+ * creator's TikTok inbox: they add the caption, pick the privacy and post it
+ * from the app, so nothing else is asked here. "direct" shows TikTok's
+ * required posting UX (Content Sharing Guidelines): the creator's name and
+ * avatar from creator_info, a privacy level with no default, the interaction
+ * settings unchecked by default (greyed out when the account turned them off),
+ * the commercial content disclosure and the consent line.
  */
 
 export type TikTokChoices = {
+  mode: TikTokMode;
   privacyLevel: TikTokPrivacyLevel | "";
   allowComment: boolean;
   allowDuet: boolean;
@@ -31,6 +37,7 @@ export type TikTokChoices = {
 };
 
 export const EMPTY_TIKTOK: TikTokChoices = {
+  mode: "inbox",
   privacyLevel: "",
   allowComment: false,
   allowDuet: false,
@@ -42,6 +49,7 @@ export const EMPTY_TIKTOK: TikTokChoices = {
 
 /** Why the post cannot be sent yet with these TikTok choices (null = ready). */
 export function tiktokBlocker(choices: TikTokChoices, creator: CreatorInfoResult | null, durationSec: number | null): string | null {
+  if (choices.mode === "inbox") return null;
   if (!creator) return "Consultando tu cuenta de TikTok…";
   if (!creator.ok) return creator.message;
   if (!choices.privacyLevel) return "Elige quién puede ver el video en TikTok.";
@@ -93,9 +101,12 @@ export function TikTokOptions({
   creator: CreatorInfoResult | null;
   onCreator: (result: CreatorInfoResult | null) => void;
 }) {
-  // Fresh creator info every time the TikTok account is chosen (the guidelines ask for the latest).
-  // The parent clears `creator` when the selection changes; this only fetches.
+  const direct = choices.mode === "direct";
+
+  // Fresh creator info every time the TikTok account is chosen for a direct post (the guidelines ask for the latest).
+  // The parent clears `creator` when the selection changes; this only fetches. Inbox uploads do not need it.
   useEffect(() => {
+    if (!direct) return;
     let active = true;
     tiktokCreatorAction(accountId)
       .then((result) => {
@@ -107,7 +118,7 @@ export function TikTokOptions({
     return () => {
       active = false;
     };
-  }, [accountId, onCreator]);
+  }, [accountId, onCreator, direct]);
 
   const set = (patch: Partial<TikTokChoices>) => onChange({ ...choices, ...patch });
   const info: TikTokCreator | null = creator?.ok ? creator.creator : null;
@@ -118,6 +129,57 @@ export function TikTokOptions({
     <fieldset className="flex flex-col gap-4 rounded-lg border p-4">
       <legend className="px-1 text-sm font-medium">Opciones de TikTok</legend>
 
+      <div role="radiogroup" aria-label="Cómo enviar el video a TikTok" className="flex flex-col gap-2">
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input type="radio" name="tiktokMode" value="inbox" checked={!direct} onChange={() => set({ mode: "inbox" })} className="mt-0.5 size-4" />
+          <span className="flex flex-col">
+            <span className="font-medium">Enviar a mis borradores de TikTok</span>
+            <span className="text-xs text-muted-foreground">Lo terminas y lo publicas desde la app, con la visibilidad que quieras (también pública).</span>
+          </span>
+        </label>
+        <label className="flex cursor-pointer items-start gap-2 text-sm">
+          <input type="radio" name="tiktokMode" value="direct" checked={direct} onChange={() => set({ mode: "direct" })} className="mt-0.5 size-4" />
+          <span className="flex flex-col">
+            <span className="font-medium">Publicar directo</span>
+            <span className="text-xs text-muted-foreground">Se publica solo. Mientras TikTok no audite Metrix, solo funciona con tu cuenta privada.</span>
+          </span>
+        </label>
+      </div>
+
+      {direct ? <DirectOptions choices={choices} set={set} creator={creator} info={info} allowed={allowed} label={label} /> : <InboxHelp />}
+    </fieldset>
+  );
+}
+
+function InboxHelp() {
+  return (
+    <div className="flex flex-col gap-1 text-xs text-muted-foreground">
+      <p>
+        A la hora programada, Metrix sube el video a tu bandeja de TikTok y te llega una notificación. Ábrela, pega el texto (lo copias aquí abajo, en la
+        lista de publicaciones), elige quién lo ve y publícalo.
+      </p>
+      <p>TikTok no recibe el texto por este medio, y acepta hasta {TIKTOK_INBOX_DAILY_LIMIT} videos pendientes en tu bandeja cada 24 horas.</p>
+    </div>
+  );
+}
+
+function DirectOptions({
+  choices,
+  set,
+  creator,
+  info,
+  allowed,
+  label,
+}: {
+  choices: TikTokChoices;
+  set: (patch: Partial<TikTokChoices>) => void;
+  creator: CreatorInfoResult | null;
+  info: TikTokCreator | null;
+  allowed: TikTokPrivacyLevel[];
+  label: string | null;
+}) {
+  return (
+    <>
       {!creator ? (
         <p className="text-sm text-muted-foreground">Consultando tu cuenta de TikTok…</p>
       ) : !creator.ok ? (
@@ -246,6 +308,6 @@ export function TikTokOptions({
         </a>{" "}
         de TikTok. Después de publicar, el video puede tardar unos minutos en aparecer en tu perfil.
       </p>
-    </fieldset>
+    </>
   );
 }

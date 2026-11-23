@@ -16,16 +16,21 @@ const CREATOR: TikTokCreator = {
   maxDurationSec: 60,
 };
 
-vi.mock("@/app/(dashboard)/publicar/actions", () => ({
-  tiktokCreatorAction: vi.fn(async () => ({ ok: true, creator: CREATOR })),
-}));
+const { tiktokCreatorAction } = vi.hoisted(() => ({ tiktokCreatorAction: vi.fn() }));
+vi.mock("@/app/(dashboard)/publicar/actions", () => ({ tiktokCreatorAction }));
+tiktokCreatorAction.mockImplementation(async () => ({ ok: true, creator: CREATOR }));
 
 import { EMPTY_TIKTOK, TikTokOptions, tiktokBlocker, type TikTokChoices } from "./tiktok-options";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  tiktokCreatorAction.mockClear();
+});
 
-function Harness({ onState }: { onState?: (choices: TikTokChoices) => void }) {
-  const [choices, setChoices] = useState(EMPTY_TIKTOK);
+const DIRECT: TikTokChoices = { ...EMPTY_TIKTOK, mode: "direct" };
+
+function Harness({ onState, initial = DIRECT }: { onState?: (choices: TikTokChoices) => void; initial?: TikTokChoices }) {
+  const [choices, setChoices] = useState(initial);
   const [creator, setCreator] = useState<CreatorInfoResult | null>(null);
   return (
     <TikTokOptions
@@ -42,6 +47,20 @@ function Harness({ onState }: { onState?: (choices: TikTokChoices) => void }) {
 }
 
 describe("TikTokOptions", () => {
+  it("sends to the TikTok inbox by default, without asking TikTok's direct post choices", async () => {
+    const states: TikTokChoices[] = [];
+    render(<Harness initial={EMPTY_TIKTOK} onState={(choices) => states.push(choices)} />);
+    expect((screen.getByLabelText(/Enviar a mis borradores de TikTok/) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/te llega una notificación/)).toBeTruthy();
+    expect(screen.queryByLabelText("¿Quién puede ver este video?")).toBeNull();
+    expect(tiktokCreatorAction).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByLabelText(/Publicar directo/));
+    expect(await screen.findByText("Metrix")).toBeTruthy();
+    expect(screen.getByLabelText("¿Quién puede ver este video?")).toBeTruthy();
+    expect(states.at(-1)).toMatchObject({ mode: "direct", privacyLevel: "" });
+  });
+
   it("shows the creator, no preselected privacy and unchecked interactions", async () => {
     render(<Harness />);
     expect(await screen.findByText("Metrix")).toBeTruthy();
@@ -69,13 +88,18 @@ describe("TikTokOptions", () => {
 });
 
 describe("tiktokBlocker", () => {
-  const ready: TikTokChoices = { ...EMPTY_TIKTOK, privacyLevel: "PUBLIC_TO_EVERYONE" };
+  const ready: TikTokChoices = { ...DIRECT, privacyLevel: "PUBLIC_TO_EVERYONE" };
   const creator: CreatorInfoResult = { ok: true, creator: CREATOR };
 
-  it("blocks until every required choice is made", () => {
+  it("never blocks an inbox upload: the user finishes it in the TikTok app", () => {
+    expect(tiktokBlocker(EMPTY_TIKTOK, null, null)).toBeNull();
+    expect(tiktokBlocker(EMPTY_TIKTOK, { ok: false, message: "Bloqueada" }, 900)).toBeNull();
+  });
+
+  it("blocks a direct post until every required choice is made", () => {
     expect(tiktokBlocker(ready, null, null)).toContain("Consultando");
     expect(tiktokBlocker(ready, { ok: false, message: "Bloqueada" }, null)).toBe("Bloqueada");
-    expect(tiktokBlocker(EMPTY_TIKTOK, creator, null)).toContain("Elige quién");
+    expect(tiktokBlocker(DIRECT, creator, null)).toContain("Elige quién");
     expect(tiktokBlocker({ ...ready, commercial: true }, creator, null)).toContain("tu marca, a un tercero");
     expect(tiktokBlocker(ready, creator, 90)).toContain("hasta 60 s");
     expect(tiktokBlocker(ready, creator, 30)).toBeNull();

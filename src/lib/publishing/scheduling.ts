@@ -65,6 +65,7 @@ export function readScheduleForm(formData: FormData): ScheduleInput {
     youtubeTitle: text("youtubeTitle")?.trim() || undefined,
     captions,
     tiktok: {
+      mode: text("tiktokMode") || undefined,
       privacyLevel: text("tiktokPrivacy") || undefined,
       allowComment: formData.get("tiktokAllowComment") === "on",
       allowDuet: formData.get("tiktokAllowDuet") === "on",

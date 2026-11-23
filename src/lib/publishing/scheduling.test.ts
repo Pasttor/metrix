@@ -71,7 +71,14 @@ describe("buildSchedule", () => {
 
   it("stores the TikTok choices and drops brand flags when the disclosure is off", () => {
     const result = buildSchedule(input({ accountIds: [ACCOUNTS[4].id], tiktok: { ...TIKTOK, privacyLevel: "FOLLOWER_OF_CREATOR", yourBrand: true } }), ACCOUNTS, NOW, TZ);
-    expect(result.ok && result.rows.targets[0].options).toEqual({ ...TIKTOK, privacyLevel: "FOLLOWER_OF_CREATOR", yourBrand: false });
+    expect(result.ok && result.rows.targets[0].options).toEqual({ ...TIKTOK, mode: "direct", privacyLevel: "FOLLOWER_OF_CREATOR", yourBrand: false });
+  });
+
+  it("stores only the mode for a TikTok inbox upload", () => {
+    const result = buildSchedule(input({ accountIds: [ACCOUNTS[4].id], tiktok: { ...TIKTOK, mode: "inbox", privacyLevel: undefined } }), ACCOUNTS, NOW, TZ);
+    expect(result.ok && result.rows.targets[0].options).toEqual({ mode: "inbox" });
+    const bad = buildSchedule(input({ accountIds: [ACCOUNTS[4].id], tiktok: { mode: "drafts" } }), ACCOUNTS, NOW, TZ);
+    expect(bad.ok ? null : bad.message).toBe("Elige cómo enviar el video a TikTok.");
   });
 
   it("converts the scheduled time from Mexico City", () => {

@@ -1,5 +1,11 @@
 # Revisión de la app de TikTok (Production)
 
+> **Rechazada el 21 de noviembre de 2026.** Nota del revisor: TikTok no aprueba apps de uso personal ni de uso interno de una empresa. Metrix es de un solo usuario, así que no tiene caso volver a enviarla.
+>
+> Metrix sigue con las credenciales del **Sandbox**, y ahora TikTok funciona por defecto en modo **borradores** (`video.upload`): Metrix sube el video a la bandeja de TikTok y el usuario lo publica desde la app, con la visibilidad que quiera y la cuenta pública. El modo **directo** (`video.publish`) sigue disponible, pero solo con la cuenta privada. Ver `docs/PUBLISHING.md`.
+>
+> El resto de este documento es el registro de la revisión.
+
 En el portal de desarrolladores de TikTok, la app se llama **Mettrix** (con doble «t», porque «Metrix» ya estaba ocupado). En los textos para TikTok usa ese nombre; en la interfaz y en el dominio sigue siendo Metrix.
 
 Esta revisión pide **lectura y publicación**:

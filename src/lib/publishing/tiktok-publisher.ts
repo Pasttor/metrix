@@ -2,15 +2,20 @@ import { z } from "zod";
 import { errorCode, HttpError, ResponseShapeError, type FetchFn } from "@/lib/platforms/http";
 import { TIKTOK_API } from "@/lib/platforms/tiktok/client";
 import { toFailure } from "./errors";
-import { TIKTOK_PRIVACY_LEVELS, tiktokOptionsSchema, type TikTokCreator, type TikTokPrivacyLevel } from "./options";
+import { TIKTOK_INBOX_DAILY_LIMIT, TIKTOK_PRIVACY_LEVELS, tiktokOptionsSchema, type TikTokCreator, type TikTokPrivacyLevel } from "./options";
 import { PublishError, STATUS_CHECK_SECONDS, type PublishContext, type PublishJob, type PublishStep, type Publisher } from "./types";
 
 /**
- * TikTok Content Posting API (Direct Post) with FILE_UPLOAD: ask the creator
- * info, init the post with the privacy, interaction and commercial content
- * choices the user made in the form, PUT the chunks, then poll the status on
- * later runs. Until TikTok audits the app it only accepts posts to private
- * accounts (unaudited_client_can_only_post_to_private_accounts), whatever the privacy level.
+ * TikTok Content Posting API with FILE_UPLOAD, in one of two modes:
+ * - inbox (Upload, video.upload): init an inbox upload, PUT the chunks, then
+ *   poll until TikTok says it is in the creator's inbox (SEND_TO_USER_INBOX).
+ *   The creator adds the caption, picks the privacy and posts it from the
+ *   TikTok app. TikTok's private-account restriction for unaudited apps is a
+ *   Direct Post rule, so this is the mode for a personal app TikTok won't audit.
+ * - direct (Direct Post, video.publish): ask the creator info, init the post
+ *   with the privacy, interaction and commercial content choices, PUT the
+ *   chunks and poll until PUBLISH_COMPLETE. Until TikTok audits the app it only
+ *   accepts posts to private accounts (unaudited_client_can_only_post_to_private_accounts).
  */
 
 const MIB = 1024 * 1024;
@@ -120,7 +125,26 @@ const MESSAGES: Record<string, string> = {
   unaudited_client_can_only_post_to_private_accounts:
     "TikTok aún no audita la app: mientras tanto solo deja publicar si tu cuenta de TikTok es privada. Ponla en privado y reintenta.",
   privacy_level_option_mismatch: "TikTok ya no acepta la privacidad elegida para esta cuenta. Prográmalo de nuevo con otra.",
+  spam_risk_too_many_pending_share: `Ya hay ${TIKTOK_INBOX_DAILY_LIMIT} videos esperando en tu bandeja de TikTok (el máximo en 24 h). Publica o descarta alguno en la app y reintenta.`,
 };
+
+export const TIKTOK_INBOX_NOTE = "Ya está en tu bandeja de TikTok: abre la notificación en la app, pega el texto, elige quién lo ve y publícalo.";
+
+/** Sends the video to the creator's TikTok inbox (Upload mode); no caption or privacy goes with it. */
+async function sendToInbox(job: PublishJob, ctx: PublishContext, token: string): Promise<PublishStep> {
+  const bytes = await ctx.downloadVideo();
+  const { chunkSize, count } = chunkPlan(bytes.byteLength);
+  const init = await post(
+    ctx.fetch,
+    token,
+    "inbox/video/init/",
+    { source_info: { source: "FILE_UPLOAD", video_size: bytes.byteLength, chunk_size: chunkSize, total_chunk_count: count } },
+    initSchema,
+  );
+  if (!init.data?.upload_url) throw new PublishError("TikTok no devolvió la dirección de subida.", true);
+  await uploadChunks(ctx.fetch, init.data.upload_url, bytes, job.video.mimeType || "video/mp4");
+  return { kind: "waiting", state: { publishId: init.data.publish_id, mode: "inbox" }, checkAfterSeconds: STATUS_CHECK_SECONDS };
+}
 
 export const tiktokPublisher: Publisher = {
   async advance(job: PublishJob, ctx: PublishContext): Promise<PublishStep> {
@@ -133,6 +157,7 @@ export const tiktokPublisher: Publisher = {
         const chosen = tiktokOptionsSchema.safeParse(job.options ?? {});
         if (!chosen.success) throw new PublishError("Faltan las opciones de TikTok (privacidad e interacciones). Programa la publicación de nuevo.");
         const options = chosen.data;
+        if (options.mode === "inbox") return await sendToInbox(job, ctx, token);
 
         const creator = await fetchCreatorInfo(ctx.fetch, token);
         if (creator.privacyOptions.length > 0 && !creator.privacyOptions.includes(options.privacyLevel)) throw new PublishError(MESSAGES.privacy_level_option_mismatch);
@@ -159,6 +184,8 @@ export const tiktokPublisher: Publisher = {
       const status = await post(ctx.fetch, token, "status/fetch/", { publish_id: publishId }, statusSchema);
       const value = status.data?.status;
       if (value === "FAILED") throw new PublishError(`TikTok rechazó el video (${status.data?.fail_reason ?? "sin motivo"}).`);
+      // Inbox uploads are done once they reach the inbox; the creator posts them from the app whenever they want.
+      if (value === "SEND_TO_USER_INBOX" && job.state.mode === "inbox") return { kind: "published", externalId: publishId, permalink: null, note: TIKTOK_INBOX_NOTE };
       if (value === "PUBLISH_COMPLETE") {
         const postId = status.data?.publicaly_available_post_id?.[0];
         const step: PublishStep = { kind: "published", externalId: postId ? String(postId) : publishId, permalink: null };

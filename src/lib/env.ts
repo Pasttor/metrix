@@ -39,7 +39,7 @@ export const envSchema = z.object({
   // TikTok (required from T13)
   TIKTOK_CLIENT_KEY: optionalString,
   TIKTOK_CLIENT_SECRET: optionalString,
-  /** Ask TikTok for video.publish (true while the app has the Content Posting API with Direct Post). */
+  /** Ask TikTok for video.publish and video.upload (true while the app has the Content Posting API). */
   TIKTOK_PUBLISH: z.stringbool().default(false),
   /** Google Picker in the browser (public by design, restrict them in Google Cloud). */
   NEXT_PUBLIC_GOOGLE_PICKER_API_KEY: optionalString,

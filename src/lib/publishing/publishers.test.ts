@@ -324,6 +324,30 @@ describe("TikTok publisher", () => {
     expect(step.kind === "failed" && step.error).toContain("duration_check_failed");
   });
 
+  it("sends an inbox upload with only the file, without asking the creator info", async () => {
+    const { ctx, calls } = setup([
+      (url) => (url.pathname.endsWith("/inbox/video/init/") ? json(ttInit) : undefined),
+      (url, init) => (url.hostname === "open-upload.tiktokapis.com" && init.method === "PUT" ? new Response(null, { status: 201 }) : undefined),
+    ]);
+    const step = await tiktokPublisher.advance({ ...job("tiktok"), options: { mode: "inbox" } }, ctx);
+    expect(step).toEqual({ kind: "waiting", state: { publishId: ttInit.data.publish_id, mode: "inbox" }, checkAfterSeconds: 10 });
+    expect(calls.some((call) => call.url.pathname.endsWith("/creator_info/query/"))).toBe(false);
+    const init = JSON.parse(String(calls.find((call) => call.url.pathname.endsWith("/inbox/video/init/"))!.init.body));
+    expect(init).toEqual({ source_info: { source: "FILE_UPLOAD", video_size: 5, chunk_size: 5, total_chunk_count: 1 } });
+  });
+
+  it("finishes an inbox upload once it reaches the creator's inbox", async () => {
+    const inbox = setup([(url) => (url.pathname.endsWith("/status/fetch/") ? json({ data: { status: "SEND_TO_USER_INBOX" }, error: { code: "ok" } }) : undefined)]);
+    const step = await tiktokPublisher.advance(job("tiktok", { publishId: "p1", mode: "inbox" }), inbox.ctx);
+    expect(step).toMatchObject({ kind: "published", externalId: "p1", permalink: null });
+    expect(step.kind === "published" && step.note).toContain("bandeja de TikTok");
+
+    const full = setup([(url) => (url.pathname.endsWith("/inbox/video/init/") ? json({ error: { code: "spam_risk_too_many_pending_share" } }, 403) : undefined)]);
+    const limited = await tiktokPublisher.advance({ ...job("tiktok"), options: { mode: "inbox" } }, full.ctx);
+    expect(limited).toMatchObject({ kind: "failed", retryable: false });
+    expect(limited.kind === "failed" && limited.error).toContain("5 videos esperando");
+  });
+
   it("explains the unaudited-app restriction", async () => {
     const { ctx } = setup([
       (url) => (url.pathname.endsWith("/creator_info/query/") ? json(ttCreator) : undefined),

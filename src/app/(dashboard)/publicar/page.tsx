@@ -1,10 +1,11 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { CircleCheck, CircleX, Clock, LoaderCircle, Ban } from "lucide-react";
+import { CircleCheck, CircleX, Clock, Inbox, LoaderCircle, Ban } from "lucide-react";
 import { EmptyState } from "@/components/dashboard/empty-state";
 import { Section } from "@/components/metrics/section";
 import { NetworkIcon } from "@/components/overview/network-icon";
 import { AutoRefresh } from "@/components/publishing/auto-refresh";
+import { CopyTextButton } from "@/components/publishing/copy-text-button";
 import { PublishForm, type PickerConfig } from "@/components/publishing/publish-form";
 import { Button } from "@/components/ui/button";
 import { utcToZonedInput } from "@/lib/dates";
@@ -39,8 +40,11 @@ const TARGET_STATUS = {
   canceled: { icon: Ban, label: "Cancelado", tone: "text-muted-foreground" },
 } as const;
 
+/** A TikTok inbox upload is done when it reaches the inbox; the user posts it from the app. */
+const IN_INBOX = { icon: Inbox, label: "En tu bandeja", tone: "text-emerald-700 dark:text-emerald-400" } as const;
+
 function TargetRow({ target }: { target: ScheduledTarget }) {
-  const meta = TARGET_STATUS[target.status];
+  const meta = target.inbox && target.status === "published" ? IN_INBOX : TARGET_STATUS[target.status];
   const Icon = meta.icon;
   return (
     <li className="flex flex-wrap items-start gap-x-3 gap-y-1 py-2">
@@ -61,6 +65,7 @@ function TargetRow({ target }: { target: ScheduledTarget }) {
         {target.note ? <span className="text-xs text-muted-foreground">{target.note}</span> : null}
         {target.error ? <span className="text-xs text-muted-foreground">{target.error}</span> : null}
       </span>
+      {target.inbox && target.status !== "canceled" && target.caption ? <CopyTextButton text={target.caption} /> : null}
       {target.status === "failed" ? (
         <form action={retryTargetAction}>
           <input type="hidden" name="id" value={target.id} />

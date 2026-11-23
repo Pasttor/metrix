@@ -17,7 +17,7 @@ export const MCP_INSTRUCTIONS = `Metrix es el dashboard personal del creador: gu
 - Empieza por resumen_general o listar_cuentas; usa catalogo_metricas para saber qué significa cada métrica.
 - Para analizar hooks y guiones usa detalle_publicacion: trae la curva de retención (YouTube y Facebook), la tasa de salto de Instagram (reels_skip_rate), fuentes de tráfico y términos de búsqueda.
 - Las fechas son días en zona ${"America/Mexico_City"} (YYYY-MM-DD). Los valores de publicaciones son acumulados a la última captura.
-- Antes de programar_publicacion confirma con el usuario el video, el texto, las redes y la hora. Para TikTok pregúntale además la privacidad, si permite comentarios, dúo y stitch, y si el video es contenido comercial (tu marca o de marca); para YouTube, la visibilidad y si es para niños. Nunca elijas esas opciones por él.`;
+- Antes de programar_publicacion confirma con el usuario el video, el texto, las redes y la hora. Para TikTok, por defecto el video va a la bandeja de TikTok del usuario (modo borradores) y él lo publica desde la app; solo si pide publicar directo pregúntale la privacidad, si permite comentarios, dúo y stitch, y si el video es contenido comercial (tu marca o de marca). Para YouTube, pregúntale la visibilidad y si es para niños. Nunca elijas esas opciones por él.`;
 
 const platform = z.enum(data.DATA_PLATFORMS);
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD");
@@ -196,15 +196,19 @@ export function registerMetrixTools(server: McpServer): void {
         titulo_youtube: z.string().max(100).optional(),
         opciones_tiktok: z
           .object({
-            privacidad: z.enum(TIKTOK_PRIVACY_LEVELS).describe("Quién lo ve; pregúntalo al usuario"),
-            permitir_comentarios: z.boolean(),
-            permitir_duo: z.boolean(),
-            permitir_stitch: z.boolean(),
-            tu_marca: z.boolean().describe("Promociona el negocio o la marca del propio usuario"),
-            contenido_de_marca: z.boolean().describe("Promociona a un tercero (colaboración pagada); no puede ser SELF_ONLY"),
+            modo: z
+              .enum(["borradores", "directo"])
+              .default("borradores")
+              .describe("borradores: va a la bandeja de TikTok y el usuario lo publica desde la app (funciona con cuenta pública). directo: se publica solo, pero mientras TikTok no audite la app solo con cuenta privada y SELF_ONLY"),
+            privacidad: z.enum(TIKTOK_PRIVACY_LEVELS).optional().describe("Solo modo directo: quién lo ve; pregúntalo al usuario"),
+            permitir_comentarios: z.boolean().optional().describe("Solo modo directo"),
+            permitir_duo: z.boolean().optional().describe("Solo modo directo"),
+            permitir_stitch: z.boolean().optional().describe("Solo modo directo"),
+            tu_marca: z.boolean().optional().describe("Solo modo directo: promociona el negocio o la marca del propio usuario"),
+            contenido_de_marca: z.boolean().optional().describe("Solo modo directo: promociona a un tercero (colaboración pagada); no puede ser SELF_ONLY"),
           })
           .optional()
-          .describe("Obligatorio si redes incluye tiktok; todo lo elige el usuario"),
+          .describe("Si se omite y redes incluye tiktok, el video va a la bandeja de TikTok (modo borradores)"),
         opciones_youtube: z
           .object({ visibilidad: z.enum(YOUTUBE_PRIVACY_LEVELS), para_ninos: z.boolean() })
           .optional()
@@ -221,17 +225,19 @@ export function registerMetrixTools(server: McpServer): void {
           when: cuando.trim().toLowerCase() === "ahora" || cuando.trim().toLowerCase() === "now" ? "now" : cuando.trim(),
           captions: texto_por_red,
           youtubeTitle: titulo_youtube,
-          tiktok: opciones_tiktok
-            ? {
-                privacyLevel: opciones_tiktok.privacidad,
-                allowComment: opciones_tiktok.permitir_comentarios,
-                allowDuet: opciones_tiktok.permitir_duo,
-                allowStitch: opciones_tiktok.permitir_stitch,
-                commercial: opciones_tiktok.tu_marca || opciones_tiktok.contenido_de_marca,
-                yourBrand: opciones_tiktok.tu_marca,
-                brandedContent: opciones_tiktok.contenido_de_marca,
-              }
-            : undefined,
+          tiktok:
+            opciones_tiktok?.modo === "directo"
+              ? {
+                  mode: "direct",
+                  privacyLevel: opciones_tiktok.privacidad,
+                  allowComment: opciones_tiktok.permitir_comentarios ?? false,
+                  allowDuet: opciones_tiktok.permitir_duo ?? false,
+                  allowStitch: opciones_tiktok.permitir_stitch ?? false,
+                  commercial: Boolean(opciones_tiktok.tu_marca || opciones_tiktok.contenido_de_marca),
+                  yourBrand: opciones_tiktok.tu_marca ?? false,
+                  brandedContent: opciones_tiktok.contenido_de_marca ?? false,
+                }
+              : { mode: "inbox" },
           youtube: opciones_youtube ? { privacy: opciones_youtube.visibilidad, madeForKids: opciones_youtube.para_ninos } : undefined,
         });
         if (!outcome.ok) throw new Error(outcome.message);
