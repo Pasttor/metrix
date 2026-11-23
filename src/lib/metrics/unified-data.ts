@@ -4,7 +4,17 @@ import { createClient } from "@/lib/db/server";
 import { getEnv } from "@/lib/env";
 import type { AccountPlatform } from "@/lib/oauth/types";
 import type { Range } from "@/lib/range";
-import { crossNetworkRows, networkVideoStats, type CrossNetworkRow, type NetworkVideoStats, type ShortPost } from "./cross-network";
+import {
+  crossNetworkRows,
+  networkVideoStats,
+  RETENTION_METRICS,
+  retentionLists,
+  type CrossNetworkRow,
+  type NetworkVideoStats,
+  type RetentionItem,
+  type RetentionPost,
+  type ShortPost,
+} from "./cross-network";
 import { fail, getAccount, loadMetricRows, loadPosts, loadRecentSnapshots, type Db } from "./data";
 import { periodEndingOn, type Period } from "./period";
 import { latestValuesByPost, postTitle } from "./posts";
@@ -67,6 +77,8 @@ export type Overview = {
   topByEngagement: OverviewPost[];
   /** The same video side by side in every network, by total views. */
   cross: CrossNetworkRow[];
+  /** YouTube: % of each short watched; Instagram: skip rate of each reel. */
+  retention: { youtube: RetentionItem[]; instagram: RetentionItem[] };
   heatmap: { all: HeatmapCell[] | null; byNetwork: Record<string, HeatmapCell[] | null>; posts: number };
 };
 
@@ -84,6 +96,7 @@ export async function getOverview(range: Range, client?: Db): Promise<Overview> 
   const posts: OverviewPost[] = [];
   const heatmapPosts: HeatmapPost[] = [];
   const shortPosts: ShortPost[] = [];
+  const retentionPosts: RetentionPost[] = [];
   const window = trendWindow(today, range);
 
   for (const network of NETWORKS) {
@@ -112,7 +125,8 @@ export async function getOverview(range: Range, client?: Db): Promise<Overview> 
     networks.push(overview);
 
     const postMetrics = [...(map.get(network.platform)?.get("post")?.keys() ?? [])];
-    const values = latestValuesByPost(await loadRecentSnapshots(db, account.id, postMetrics));
+    const retentionMetric = RETENTION_METRICS[network.platform];
+    const values = latestValuesByPost(await loadRecentSnapshots(db, account.id, retentionMetric ? [...postMetrics, retentionMetric] : postMetrics));
     for (const post of await loadPosts(db, account.id)) {
       if (post.type === "story") continue;
       const v = unifyPostValues(values.get(post.id), network.platform, map);
@@ -144,6 +158,17 @@ export async function getOverview(range: Range, client?: Db): Promise<Overview> 
         durationSeconds: post.durationSeconds,
         views,
       });
+      if (retentionMetric) {
+        retentionPosts.push({
+          id: post.id,
+          platform: network.platform,
+          title: postTitle(post),
+          type: post.type,
+          views,
+          value: values.get(post.id)?.get(retentionMetric) ?? null,
+          href: network.detail(post.id),
+        });
+      }
     }
     overview.videos = networkVideoStats(shortPosts, network.platform);
   }
@@ -158,6 +183,7 @@ export async function getOverview(range: Range, client?: Db): Promise<Overview> 
     topByViews: byViews.slice(0, 10),
     topByEngagement: byEngagement.slice(0, 10),
     cross: crossNetworkRows(shortPosts),
+    retention: retentionLists(retentionPosts),
     heatmap: {
       all: postingHeatmap(heatmapPosts, timeZone),
       byNetwork: Object.fromEntries(

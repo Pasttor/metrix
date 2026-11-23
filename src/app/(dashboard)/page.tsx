@@ -7,6 +7,7 @@ import { CrossNetworkTable } from "@/components/overview/cross-network-table";
 import { FollowersComparisonChart } from "@/components/overview/followers-comparison-chart";
 import { NetworkSummary } from "@/components/overview/network-summary";
 import { PostingHeatmap } from "@/components/overview/posting-heatmap";
+import { RetentionBars } from "@/components/overview/retention-bars";
 import { TopPosts } from "@/components/overview/top-posts";
 import { MIN_HEATMAP_POSTS } from "@/lib/metrics/unified";
 import { getOverview, MIN_VIEWS_FOR_ENGAGEMENT } from "@/lib/metrics/unified-data";
@@ -38,6 +39,10 @@ async function Overview({ searchParams }: { searchParams: PageProps<"/">["search
           stats={Object.fromEntries(connected.map((network) => [network.platform, network.videos]))}
           timeZone={getEnv().REPORT_TIMEZONE}
         />
+      </Section>
+
+      <Section title="Retención: cuánto aguanta la gente" description="Por video, con las cifras acumuladas al último sync.">
+        <RetentionBars youtube={overview.retention.youtube} instagram={overview.retention.instagram} />
       </Section>
 
       {connected.length > 0 ? (

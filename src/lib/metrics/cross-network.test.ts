@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crossNetworkRows, median, networkVideoStats, titleKey, viewTone, type ShortPost } from "./cross-network";
+import { crossNetworkRows, median, networkVideoStats, retentionLists, titleKey, viewTone, type ShortPost } from "./cross-network";
 
 const post = (overrides: Partial<ShortPost>): ShortPost => ({
   platform: "youtube",
@@ -65,5 +65,24 @@ describe("viewTone", () => {
     expect(viewTone(1387, 1220)).toBe("normal");
     expect(viewTone(371, 1220)).toBe("low");
     expect(viewTone(100, null)).toBeNull();
+  });
+});
+
+describe("retentionLists", () => {
+  it("ranks YouTube shorts by % watched and Instagram reels by skip rate", () => {
+    const base = { type: "short", views: 500, href: null };
+    const lists = retentionLists([
+      { ...base, id: "a", platform: "youtube", title: "Pizza", value: 90.7 },
+      { ...base, id: "b", platform: "youtube", title: "Apple", value: 49.7 },
+      { ...base, id: "c", platform: "youtube", title: "Largo", type: "video", value: 30 },
+      { ...base, id: "d", platform: "youtube", title: "Demo Metrix", value: 99 },
+      { ...base, id: "e", platform: "instagram", title: "Domino's", type: "reel", value: 29.8 },
+      { ...base, id: "f", platform: "instagram", title: "Facebook", type: "reel", value: 53.8 },
+      { ...base, id: "g", platform: "instagram", title: "Pocas vistas", type: "reel", views: 40, value: 5 },
+      { ...base, id: "h", platform: "instagram", title: "Sin dato", type: "reel", value: 0 },
+      { ...base, id: "i", platform: "instagram", title: "Nulo", type: "reel", value: null },
+    ]);
+    expect(lists.youtube.map((item) => item.id)).toEqual(["a", "b"]);
+    expect(lists.instagram.map((item) => item.id)).toEqual(["e", "f"]);
   });
 });

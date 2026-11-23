@@ -103,3 +103,35 @@ export function viewTone(views: number, typical: number | null): ViewTone | null
   if (views < typical * LOW_FACTOR) return "low";
   return "normal";
 }
+
+/** Per-video retention metrics shown on the Resumen (both are stored as percents). */
+export const RETENTION_METRICS: Partial<Record<AccountPlatform, string>> = {
+  youtube: "averageViewPercentage",
+  instagram: "reels_skip_rate",
+};
+
+/** Instagram's skip rate is noisy on tiny reels. */
+export const MIN_VIEWS_FOR_SKIP_RATE = 100;
+
+export type RetentionPost = { id: string; platform: AccountPlatform; title: string; type: string; views: number | null; value: number | null; href: string | null };
+export type RetentionItem = { id: string; title: string; value: number; href: string | null };
+
+/**
+ * YouTube: average % of the short watched, best first (more is better).
+ * Instagram: % who swiped away in the first 3 seconds, best first (less is
+ * better), only reels with enough views. Metrix test posts are left out.
+ */
+export function retentionLists(posts: RetentionPost[]): { youtube: RetentionItem[]; instagram: RetentionItem[] } {
+  const item = (post: RetentionPost): RetentionItem => ({ id: post.id, title: post.title, value: post.value as number, href: post.href });
+  const usable = posts.filter((post) => post.value !== null && !isTestPost(post.title));
+  return {
+    youtube: usable
+      .filter((post) => post.platform === "youtube" && post.type === "short")
+      .map(item)
+      .sort((a, b) => b.value - a.value),
+    instagram: usable
+      .filter((post) => post.platform === "instagram" && (post.value as number) > 0 && (post.views ?? 0) >= MIN_VIEWS_FOR_SKIP_RATE)
+      .map(item)
+      .sort((a, b) => a.value - b.value),
+  };
+}
