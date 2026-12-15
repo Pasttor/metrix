@@ -185,6 +185,13 @@ export function createYouTubeSyncer(deps: YouTubeSyncDeps): Syncer {
         if (index > firstStep && shouldStop()) return result(false, { step });
 
         if (step === "snapshot") {
+          const thumbnails = channel.snippet.thumbnails;
+          const avatarUrl = thumbnails?.medium?.url ?? thumbnails?.default?.url ?? thumbnails?.high?.url ?? null;
+          await deps.store.updateAccountProfile?.(account.id, {
+            name: channel.snippet.title,
+            handle: channel.snippet.customUrl?.replace(/^@/, "") || null,
+            ...(avatarUrl ? { avatarUrl } : {}),
+          });
           const rows = channelSnapshotMetrics(channel, reportDate);
           if (rows.length > 0) rowsWritten += await deps.store.upsertAccountMetrics(account.id, rows);
         }

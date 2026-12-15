@@ -150,7 +150,13 @@ export function createFacebookSyncer(deps: FacebookSyncDeps): Syncer {
       if (index > firstStep && stop()) return result(false, { step });
 
       if (step === "profile") {
-        const page = await graph.get(pageId, { fields: "followers_count,fan_count" }, fbPageProfileSchema, "meta.fb.page");
+        const page = await graph.get(pageId, { fields: "name,username,picture{url},followers_count,fan_count" }, fbPageProfileSchema, "meta.fb.page");
+        const profileUpdate = {
+          ...(page.name ? { name: page.name } : {}),
+          ...(page.username ? { handle: page.username } : {}),
+          ...(page.picture?.data?.url ? { avatarUrl: page.picture.data.url } : {}),
+        };
+        if (Object.keys(profileUpdate).length > 0) await deps.store.updateAccountProfile?.(account.id, profileUpdate);
         const followers = page.followers_count ?? page.fan_count;
         if (typeof followers === "number") {
           rowsWritten += await deps.store.upsertAccountMetrics(account.id, [{ date: reportDate, metric: "followers_count", value: followers }]);

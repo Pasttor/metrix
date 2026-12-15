@@ -19,7 +19,7 @@ import { addDays, daysBetween } from "@/lib/dates";
 import type { Json } from "@/lib/db/types";
 import { ReauthRequiredError, type AccessTokenGetter } from "@/lib/oauth/token-store";
 import { HttpError } from "@/lib/platforms/http";
-import type { MetricsStore, PostUpsert } from "@/lib/sync/metrics-store";
+import type { AccountProfileUpdate, MetricsStore, PostUpsert } from "@/lib/sync/metrics-store";
 import type { AccountSyncInput, SyncAccount } from "@/lib/sync/types";
 import { BACKFILL_CHUNK_DAYS, createYouTubeSyncer } from "./sync";
 
@@ -99,7 +99,11 @@ function memoryStore() {
   const postDaily = new Map<string, number>();
   const postAudience = new Map<string, number>();
   const retention = new Map<string, unknown>();
+  const profiles = new Map<string, AccountProfileUpdate>();
   const store: MetricsStore = {
+    async updateAccountProfile(accountId, profile) {
+      profiles.set(accountId, profile);
+    },
     async savePostDetails(postId, details) {
       if (details.retention) retention.set(postId, details.retention.points);
     },
@@ -140,7 +144,7 @@ function memoryStore() {
         .sort((a, b) => b.publishedAt!.localeCompare(a.publishedAt!));
     },
   };
-  return { store, accountMetrics, posts, postMetrics, audience, postDaily, postAudience, retention };
+  return { store, accountMetrics, posts, postMetrics, audience, postDaily, postAudience, retention, profiles };
 }
 
 function setup(options: FakeOptions & { monetary?: boolean; getAccessToken?: AccessTokenGetter } = {}) {
@@ -175,6 +179,11 @@ describe("YouTube daily sync", () => {
     expect(t.reports("day,creatorContentType")).toHaveLength(1);
     expect(t.reports()).toHaveLength(2); // no audience on a Sunday
 
+    expect(t.profiles.get("acc-1")).toEqual({
+      name: "Canal de prueba",
+      handle: "canaldeprueba",
+      avatarUrl: "https://yt3.ggpht.com/fixture=s240",
+    });
     expect(t.accountMetrics.get("acc-1|2026-11-08|subscriberCount")).toBe(789);
     expect(t.accountMetrics.get("acc-1|2026-11-04|views")).toBe(1200);
     expect(t.accountMetrics.get("acc-1|2026-11-06|views")).toBe(0);

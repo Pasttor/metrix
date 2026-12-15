@@ -95,6 +95,12 @@ export function createTikTokSyncer(deps: TikTokSyncDeps): Syncer {
             throw error;
           }
         }
+        const profileUpdate = {
+          ...(user.display_name ? { name: user.display_name } : {}),
+          ...(user.username ? { handle: user.username } : {}),
+          ...(user.avatar_url ? { avatarUrl: user.avatar_url } : {}),
+        };
+        if (Object.keys(profileUpdate).length > 0) await deps.store.updateAccountProfile?.(account.id, profileUpdate);
         const rows = profileMetrics(user, reportDate);
         if (rows.length > 0) rowsWritten += await deps.store.upsertAccountMetrics(account.id, rows);
       }

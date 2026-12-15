@@ -39,10 +39,12 @@ export function pagedSchema<T extends z.ZodType>(item: T) {
   });
 }
 
-/** `GET /{ig-user-id}?fields=followers_count,media_count`. */
+/** `GET /{ig-user-id}?fields=name,username,profile_picture_url,followers_count,media_count`. */
 export const igProfileSchema = z.object({
   id: z.string().optional(),
+  name: z.string().optional(),
   username: z.string().optional(),
+  profile_picture_url: z.string().optional(),
   followers_count: z.number().optional(),
   media_count: z.number().optional(),
 });
@@ -80,8 +82,14 @@ export const insightsSchema = z.object({
 });
 export type Insights = z.infer<typeof insightsSchema>;
 
-/** `GET /{page-id}?fields=followers_count,fan_count`. */
-export const fbPageProfileSchema = z.object({ followers_count: z.number().optional(), fan_count: z.number().optional() });
+/** `GET /{page-id}?fields=name,username,picture{url},followers_count,fan_count`. */
+export const fbPageProfileSchema = z.object({
+  name: z.string().optional(),
+  username: z.string().optional(),
+  picture: pictureSchema.optional(),
+  followers_count: z.number().optional(),
+  fan_count: z.number().optional(),
+});
 
 const summarySchema = z.object({ summary: z.object({ total_count: z.number().optional() }).optional() });
 

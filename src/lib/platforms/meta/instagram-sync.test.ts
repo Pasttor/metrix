@@ -14,7 +14,7 @@ import businessDiscovery from "../../../../tests/fixtures/meta/ig-business-disco
 import personalAccount from "../../../../tests/fixtures/meta/error-business-discovery-personal.json";
 import type { Json } from "@/lib/db/types";
 import { ReauthRequiredError } from "@/lib/oauth/token-store";
-import type { MetricsStore, PostUpsert } from "@/lib/sync/metrics-store";
+import type { AccountProfileUpdate, MetricsStore, PostUpsert } from "@/lib/sync/metrics-store";
 import type { AccountSyncInput, SyncAccount } from "@/lib/sync/types";
 import { usagePercent } from "./client";
 import { createInstagramSyncer, IG_BACKFILL_DAYS } from "./instagram-sync";
@@ -90,7 +90,11 @@ function memoryStore(competitorUsernames: string[] = ["finanzasparatodos"]) {
   const audience = new Map<string, number>();
   const competitorRows = new Map<string, number>();
   const competitorProfiles = new Map<string, unknown>();
+  const profiles = new Map<string, AccountProfileUpdate>();
   const store: MetricsStore = {
+    async updateAccountProfile(accountId, profile) {
+      profiles.set(accountId, profile);
+    },
     async listCompetitors() {
       return competitorUsernames.map((username, i) => ({ id: `c${i + 1}`, username }));
     },
@@ -123,7 +127,7 @@ function memoryStore(competitorUsernames: string[] = ["finanzasparatodos"]) {
       return [];
     },
   };
-  return { store, accountMetrics, posts, postMetrics, audience, competitorRows, competitorProfiles };
+  return { store, accountMetrics, posts, postMetrics, audience, competitorRows, competitorProfiles, profiles };
 }
 
 function setup(options: Options = {}) {
@@ -150,6 +154,11 @@ describe("Instagram daily sync", () => {
     const result = await t.run();
     expect(result).toMatchObject({ done: true, warnings: [] });
 
+    expect(t.profiles.get("acc-ig")).toEqual({
+      name: "Nada por Casualidad",
+      handle: "nadaporcasualidad",
+      avatarUrl: "https://cdn.example/ig-avatar.jpg",
+    });
     expect(t.accountMetrics.get("2026-11-08|followers_count")).toBe(1);
     expect(t.accountMetrics.get("2026-11-08|media_count")).toBe(5);
 

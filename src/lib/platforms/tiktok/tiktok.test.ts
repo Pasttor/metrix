@@ -10,7 +10,7 @@ import page2 from "../../../../tests/fixtures/tiktok/video-list-page2.json";
 import type { Json } from "@/lib/db/types";
 import { ConnectorError } from "@/lib/oauth/connector";
 import { RefreshRejectedError } from "@/lib/oauth/token-store";
-import type { MetricsStore, PostUpsert } from "@/lib/sync/metrics-store";
+import type { AccountProfileUpdate, MetricsStore, PostUpsert } from "@/lib/sync/metrics-store";
 import { createTikTokConnector, missingScopes, TIKTOK_TOKEN_URL } from "./connector";
 import { createTikTokSyncer } from "./sync";
 
@@ -112,7 +112,11 @@ function memoryStore() {
   const accountMetrics = new Map<string, number>();
   const posts = new Map<string, PostUpsert>();
   const postMetrics = new Map<string, number>();
+  const profiles = new Map<string, AccountProfileUpdate>();
   const store: MetricsStore = {
+    async updateAccountProfile(accountId, profile) {
+      profiles.set(accountId, profile);
+    },
     async upsertAccountMetrics(_id, rows) {
       for (const row of rows) accountMetrics.set(`${row.date}|${row.metric}`, row.value);
       return rows.length;
@@ -136,7 +140,7 @@ function memoryStore() {
       return [];
     },
   };
-  return { store, accountMetrics, posts, postMetrics };
+  return { store, accountMetrics, posts, postMetrics, profiles };
 }
 
 function syncer(options: { userError?: unknown; firstTokenRevoked?: boolean; videoScopeMissing?: boolean } = {}) {
@@ -183,6 +187,11 @@ describe("TikTok syncer", () => {
     const t = syncer();
     const result = await t.run();
     expect(result).toMatchObject({ done: true, warnings: [] });
+    expect(t.profiles.get("acc-tt")).toEqual({
+      name: "Casi Quiebra",
+      handle: "casiquiebra",
+      avatarUrl: "https://p16-sign.tiktokcdn.com/avatar.jpeg",
+    });
     expect(t.accountMetrics.get("2026-11-09|follower_count")).toBe(120);
     expect(t.accountMetrics.get("2026-11-09|likes_count")).toBe(3400);
     expect(t.posts.size).toBe(3);
@@ -215,6 +224,10 @@ describe("TikTok syncer", () => {
     const t = syncer({ userError: scopeError });
     const result = await t.run();
     expect(result.warnings).toEqual([expect.stringContaining("estadísticas")]);
+    expect(t.profiles.get("acc-tt")).toEqual({
+      name: "Casi Quiebra",
+      avatarUrl: "https://p16-sign.tiktokcdn.com/avatar.jpeg",
+    });
     expect(t.accountMetrics.size).toBe(0);
     expect(t.posts.size).toBe(3);
   });

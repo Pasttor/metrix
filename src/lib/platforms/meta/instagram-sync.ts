@@ -140,7 +140,14 @@ export function createInstagramSyncer(deps: InstagramSyncDeps): Syncer {
       if (index > firstStep && stop()) return result(false, { step });
 
       if (step === "profile") {
-        const profile = await graph.get(igId, { fields: "followers_count,media_count" }, igProfileSchema, "meta.ig.profile");
+        const profile = await graph.get(igId, { fields: "name,username,profile_picture_url,followers_count,media_count" }, igProfileSchema, "meta.ig.profile");
+        const name = profile.name?.trim() || profile.username || undefined;
+        const profileUpdate = {
+          ...(name ? { name } : {}),
+          ...(profile.username ? { handle: profile.username } : {}),
+          ...(profile.profile_picture_url ? { avatarUrl: profile.profile_picture_url } : {}),
+        };
+        if (Object.keys(profileUpdate).length > 0) await deps.store.updateAccountProfile?.(account.id, profileUpdate);
         const rows = (
           [
             ["followers_count", profile.followers_count],

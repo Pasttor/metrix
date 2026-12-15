@@ -8,7 +8,7 @@ import posts from "../../../../tests/fixtures/meta/fb-published-posts.json";
 import videoDetails from "../../../../tests/fixtures/meta/fb-video-details.json";
 import type { Json } from "@/lib/db/types";
 import { ReauthRequiredError } from "@/lib/oauth/token-store";
-import type { MetricsStore, PostUpsert } from "@/lib/sync/metrics-store";
+import type { AccountProfileUpdate, MetricsStore, PostUpsert } from "@/lib/sync/metrics-store";
 import type { AccountSyncInput, SyncAccount } from "@/lib/sync/types";
 import { fbPostType, pageDailyRows, postInsightRows, retentionFromGraph } from "./facebook-parsers";
 import { createFacebookSyncer, FB_BLOCK_DAYS } from "./facebook-sync";
@@ -62,7 +62,11 @@ function memoryStore() {
   const postMetrics = new Map<string, number>();
   const deprecated: string[] = [];
   const details = new Map<string, { durationSeconds?: number | null; retention?: { points: { ratio: number; audienceWatchRatio: number }[] } }>();
+  const profiles = new Map<string, AccountProfileUpdate>();
   const store: MetricsStore = {
+    async updateAccountProfile(accountId, profile) {
+      profiles.set(accountId, profile);
+    },
     async upsertAccountMetrics(_id, rows) {
       for (const row of rows) accountMetrics.set(`${row.date}|${row.metric}`, row.value);
       return rows.length;
@@ -92,7 +96,7 @@ function memoryStore() {
       deprecated.push(`${platform}/${scope}/${metric}`);
     },
   };
-  return { store, accountMetrics, posts, postMetrics, deprecated, details };
+  return { store, accountMetrics, posts, postMetrics, deprecated, details, profiles };
 }
 
 function setup(options: Options = {}) {
@@ -121,6 +125,11 @@ describe("Facebook daily sync", () => {
     const result = await t.run();
     expect(result).toMatchObject({ done: true, warnings: [] });
 
+    expect(t.profiles.get("acc-fb")).toEqual({
+      name: "Nada por Casualidad",
+      handle: "nadaporcasualidad",
+      avatarUrl: "https://cdn.example/fb-avatar.jpg",
+    });
     expect(t.accountMetrics.get("2026-11-08|followers_count")).toBe(0); // a real zero from the API
     const [call] = pageInsightCalls(t.calls);
     expect(call.searchParams.get("metric")).toBe(

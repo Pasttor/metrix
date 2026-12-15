@@ -34,11 +34,14 @@ export type PostAudienceDimension = "traffic_source" | "country" | "age_gender" 
 export type PostAudienceValue = { postId: string; dimension: PostAudienceDimension; key: string; value: number };
 
 export type Competitor = { id: string; username: string };
+export type AccountProfileUpdate = { name?: string | null; handle?: string | null; avatarUrl?: string | null };
 
 export type StoredPost = { id: string; externalId: string; publishedAt: string | null };
 
 export interface MetricsStore {
   upsertAccountMetrics(accountId: string, rows: MetricValue[]): Promise<number>;
+  /** Refreshes the account's name, handle and/or avatar when returned by the platform. */
+  updateAccountProfile?(accountId: string, profile: AccountProfileUpdate): Promise<void>;
   /** Upserts by (account, external id) without touching `raw`; returns external id → post id. */
   upsertPosts(accountId: string, posts: PostUpsert[]): Promise<Map<string, string>>;
   upsertPostMetrics(capturedOn: string, rows: PostMetricValue[]): Promise<number>;

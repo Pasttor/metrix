@@ -35,6 +35,16 @@ export function supabaseMetricsStore(db: AdminClient, now: () => Date = () => ne
       return unique.length;
     },
 
+    async updateAccountProfile(accountId, profile) {
+      const update: { name?: string | null; handle?: string | null; avatar_url?: string | null } = {};
+      if (profile.name !== undefined) update.name = profile.name;
+      if (profile.handle !== undefined) update.handle = profile.handle;
+      if (profile.avatarUrl !== undefined) update.avatar_url = profile.avatarUrl;
+      if (Object.keys(update).length === 0) return;
+      const { error } = await db.from("accounts").update(update).eq("id", accountId);
+      if (error) fail("accounts.profile", error);
+    },
+
     async upsertPosts(accountId, posts) {
       const ids = new Map<string, string>();
       for (const batch of chunks(dedupe(posts, (post) => post.externalId))) {
