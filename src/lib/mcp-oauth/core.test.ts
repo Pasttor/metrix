@@ -94,13 +94,16 @@ async function tokensFor(store: OAuthStore) {
 }
 
 describe("redirects", () => {
-  it("accepts Claude's hosted callback and loopback only", () => {
+  it("accepts allowed hosted callbacks and loopback only", () => {
     expect(isAcceptableRedirect(CLAUDE)).toBe(true);
     expect(isAcceptableRedirect("https://claude.com/api/mcp/auth_callback")).toBe(true);
+    expect(isAcceptableRedirect("https://antigravity.google/oauth-callback")).toBe(true);
+    expect(isAcceptableRedirect("https://antigravity.google.com/oauth/callback")).toBe(true);
     expect(isAcceptableRedirect("http://localhost:3118/callback")).toBe(true);
     expect(isAcceptableRedirect("http://127.0.0.1:50000/callback")).toBe(true);
     expect(isAcceptableRedirect("https://evil.example/callback")).toBe(false);
     expect(isAcceptableRedirect("http://claude.ai/api/mcp/auth_callback")).toBe(false);
+    expect(isAcceptableRedirect("http://antigravity.google/oauth-callback")).toBe(false);
   });
 
   it("matches loopback redirects on any port, others exactly", () => {
@@ -148,16 +151,30 @@ describe("authorization request", () => {
     expect(await validateAuthorizeRequest(store, authorizeParams(clientId, { resource: "https://other.example/mcp" }), RESOURCE)).toMatchObject({ ok: false, redirect: true, error: "invalid_target" });
   });
 
-  it("reads CIMD clients only from Claude hosts", async () => {
+  it("reads CIMD clients only from allowed hosts", async () => {
     const { store } = memoryStore();
     const cimd = "https://claude.ai/oauth/claude-code-client-metadata";
-    const fetch = vi.fn(async () => new Response(JSON.stringify({ client_id: cimd, client_name: "Claude Code", redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"] })));
+    const agyCimd = "https://antigravity.google/oauth/client-metadata.json";
+    const fetch = vi.fn(async (input: string) => {
+      if (input === agyCimd) {
+        return new Response(JSON.stringify({ client_id: agyCimd, client_name: "Google Antigravity", redirect_uris: ["https://antigravity.google/oauth-callback"] }));
+      }
+      return new Response(JSON.stringify({ client_id: cimd, client_name: "Claude Code", redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"] }));
+    });
     const ok = await validateAuthorizeRequest(store, authorizeParams(cimd, { redirect_uri: "http://localhost:4567/callback" }), RESOURCE, fetch as unknown as typeof globalThis.fetch);
     expect(ok).toMatchObject({ ok: true, client: { kind: "cimd", name: "Claude Code" } });
 
+    const agyOk = await validateAuthorizeRequest(
+      store,
+      authorizeParams(agyCimd, { redirect_uri: "https://antigravity.google/oauth-callback" }),
+      RESOURCE,
+      fetch as unknown as typeof globalThis.fetch,
+    );
+    expect(agyOk).toMatchObject({ ok: true, client: { kind: "cimd", name: "Google Antigravity" } });
+
     const evil = await validateAuthorizeRequest(store, authorizeParams("https://evil.example/meta.json"), RESOURCE, fetch as unknown as typeof globalThis.fetch);
     expect(evil).toMatchObject({ ok: false, redirect: false });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
 

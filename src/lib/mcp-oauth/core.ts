@@ -14,10 +14,15 @@ export const ACCESS_TOKEN_TTL_S = 60 * 60;
 export const REFRESH_TOKEN_TTL_S = 90 * 86_400;
 export const CODE_TTL_S = 10 * 60;
 
-/** Claude's hosted apps (web, desktop, mobile). claude.com is listed because Anthropic may move it there. */
-export const HOSTED_REDIRECTS = ["https://claude.ai/api/mcp/auth_callback", "https://claude.com/api/mcp/auth_callback"];
+/** Hosted MCP client callbacks (Claude and Google Antigravity). */
+export const HOSTED_REDIRECTS = [
+  "https://claude.ai/api/mcp/auth_callback",
+  "https://claude.com/api/mcp/auth_callback",
+  "https://antigravity.google/oauth-callback",
+  "https://antigravity.google.com/oauth/callback",
+];
 /** CIMD documents are fetched only from these hosts (no SSRF to arbitrary URLs). */
-export const CIMD_HOSTS = ["claude.ai", "claude.com", "www.claude.com"];
+export const CIMD_HOSTS = ["claude.ai", "claude.com", "www.claude.com", "antigravity.google"];
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
@@ -73,7 +78,7 @@ function isLoopback(url: URL): boolean {
   return url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname === "::1" ? "[::1]" : url.hostname);
 }
 
-/** Redirects Metrix accepts at all: Claude's hosted callback or a loopback (Claude Code, local tools). */
+/** Redirects Metrix accepts at all: allowed hosted callbacks or a loopback (local CLI/tools). */
 export function isAcceptableRedirect(uri: string): boolean {
   if (HOSTED_REDIRECTS.includes(uri)) return true;
   const url = parseUrl(uri);
@@ -108,7 +113,7 @@ export async function registerClient(store: OAuthStore, body: unknown, now: Date
     throw new OAuthError("invalid_client_metadata", "Only public clients (token_endpoint_auth_method=none) are supported.");
   }
   const rejected = metadata.redirect_uris.find((uri) => !isAcceptableRedirect(uri));
-  if (rejected) throw new OAuthError("invalid_redirect_uri", "Only Claude's callback or a loopback redirect is allowed.");
+  if (rejected) throw new OAuthError("invalid_redirect_uri", "Only allowed client callbacks or a loopback redirect are allowed.");
 
   const client: OAuthClient = { id: random("mtx_client_"), kind: "dcr", name: metadata.client_name ?? null, redirectUris: metadata.redirect_uris };
   await store.saveClient(client);
